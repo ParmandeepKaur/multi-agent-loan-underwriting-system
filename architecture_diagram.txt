@@ -1,0 +1,97 @@
+MULTI-AGENT LOAN UNDERWRITING SYSTEM - ARCHITECTURE
+====================================================
+
+Pattern: Manager-Worker Delegation with a shared in-memory blackboard.
+Framework: Microsoft Semantic Kernel (Kernel + kernel_function plugins).
+
+ASCII VIEW
+----------
+
+                        +-----------------------------+
+                        |     UnderwritingManager     |
+                        |  tools: audit_state_        |
+                        |  completeness, compile_     |
+                        |  underwriting_dossier       |
+                        +--------------+--------------+
+                                       |
+              raw text                 v
+        +------------------------------+-------------------------------+
+        |                     SHARED ApplicantState                    |
+        |  parsed_data | bureau | emi | dti | verdict | audit_trail    |
+        +----+--------------+--------------+--------------+-----------+
+             |              |              |              |
+             v              v              v              v
+      +-------------+ +-------------+ +-------------+ +-------------------+
+      | Document    | | Credit      | | EMI         | | Affordability     |
+      | Agent       | | History     | | Computation | | Agent             |
+      +-------------+ | Agent       | +-------------+ +---------+---------+
+      | parse       | +-------------+ | compute EMI           |
+      | validate    | | query bureau| | amortization          | DTI <= 40%?
+      | income      | | evaluate    | | summary               |
+      +------+------+ +------+------+ +------+------+         |
+             |               |               |                |
+             |   income?     |   HIGH_RISK?  |                |  FAIL
+             |   no -> REFER |   yes ->      |                v
+             |   (halt)      |   DECLINE     |        +-------------------+
+             |               |               |        | Counter-Offer     |
+             |               |               |        | Agent (add-on)    |
+             |               |               |        +---------+---------+
+             |               |               |        | max principal     |
+             |               |               |        | extended tenure   |
+             |               |               |        +---------+---------+
+             |               |               |                  |
+             +---------------+-------+-------+------------------+
+                                     |
+                                     v
+                     +-------------------------------+
+                     |  Manager final gate           |
+                     |  audit_state_completeness     |
+                     |  compile_underwriting_dossier |
+                     +---------------+---------------+
+                                     |
+                                     v
+                   SANCTION | DECLINE (+ counter-offer) | REFER
+
+CONTROL FLOW
+------------
+1. Manager creates ApplicantState and logs WORKFLOW_START.
+2. DocumentAgent extracts fields and validates income.
+   - Missing/invalid income -> Manager halts, reason recorded, verdict REFER.
+   - Requested amount/tenure missing -> REFER.
+3. CreditAgent fetches bureau record and bands risk.
+   - HIGH_RISK -> DECLINE (no counter-offer; behavioural rejection).
+4. EmiAgent computes EMI and amortization from deterministic formulas.
+5. AffordabilityAgent computes DTI and compares with 40%.
+   - FAIL -> CounterOfferAgent computes maximum principal / tenure, verdict DECLINE.
+   - PASS -> Manager runs completeness audit; verdict SANCTION.
+6. Manager compiles the dossier and logs WORKFLOW_END.
+
+MERMAID
+-------
+flowchart TD
+    A[Raw loan application] --> M[UnderwritingManager]
+    M -->|delegate| D[DocumentAgent]
+    D -->|None income| R[REFER: halt, no downstream calls]
+    D --> S[(Shared ApplicantState)]
+    S --> C[CreditAgent]
+    C -->|HIGH_RISK| X[DECLINE]
+    C --> E[EMIAgent]
+    E --> AFF[AffordabilityAgent]
+    AFF -->|DTI above 40%| CO[CounterOfferAgent]
+    CO --> DEC[DECLINE + counter-offer]
+    AFF -->|DTI within 40%| G{audit_state_completeness}
+    G -->|pass| SAN[SANCTION]
+    G -->|fail| R
+    SAN --> M
+    DEC --> M
+    X --> M
+    R --> M
+    M -->|compile_underwriting_dossier| LOG[(audit_trail + dossier)]
+
+IN-MEMORY BUREAU FIXTURES (tools/credit_tools.py)
+-------------------------------------------------
+APP001 780 clean                 -> LOW_RISK
+APP002 640, 1 missed payment     -> MEDIUM_RISK
+APP003 450, default + active NPA -> HIGH_RISK
+APP004 no credit history         -> MEDIUM_RISK
+APP005 720, 4 active loans       -> MEDIUM_RISK
