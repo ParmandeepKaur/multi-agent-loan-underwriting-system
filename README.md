@@ -1,6 +1,6 @@
 # Multi-Agent Loan Underwriting System
 
-**Course:** CSE476 - Agentic AI and Intelligent Automation · **Group 2** · **Marks:** 30 (Implementation 10, Presentation 10, Viva 10)
+**Course:** CSE476 - Agentic AI and Intelligent Automation 
 
 A Manager-Worker multi-agent pipeline built on Microsoft Semantic Kernel that ingests a
 loan application, extracts fields deterministically, checks credit history, computes EMI,
@@ -16,6 +16,18 @@ python test_loan_underwriting.py # 13 tests (4 end-to-end + 9 tool checks)
 python main.py                   # single sample application
 jupyter notebook demo_notebook.ipynb  # pre-executed notebook with saved trace outputs
 ```
+## Run the Streamlit Dashboard
+
+Install dependencies:
+
+python -m pip install -r requirements.txt
+
+Launch the application:
+
+python -m streamlit run app.py
+
+Open http://localhost:8501 in your browser.
+
 
 Run every command from `loan_underwriting_system/` (entry scripts also bootstrap the
 project root onto `sys.path`, so unrelated working directories work too). All internal
